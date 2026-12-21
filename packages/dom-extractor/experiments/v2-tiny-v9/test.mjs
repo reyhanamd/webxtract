@@ -156,3 +156,30 @@ test("restore a series of tables under headings, leave isolated panels alone", (
   assert.deepEqual(select([h, table, h, table]), [0, 1, 2, 3]);
   assert.deepEqual(select([h, table, h, { ...table, isHidden: true }]), [0, 1, 2]);
 });
+
+test("a story with no spaces between Japanese words survives the page gate", async () => {
+  const paragraph =
+    "東京の公園では今朝から地域の住民が集まり、新しい遊歩道に沿って木を植えました。" +
+    "子どもたちは苗木の育て方を学び、来年の春にも観察を続ける予定です。";
+  const paragraphs = Array.from({ length: 6 }, (_, i) =>
+    "<p>第" + (i + 1) + "回の活動です。" + paragraph + "</p>");
+  const heading = "地域の公園で住民が植樹";
+  const result = await extract(
+    '<html lang="ja"><head><title>' + heading + "</title></head><body>" +
+    "<article><h1>" + heading + "</h1>" + paragraphs.join("") + "</article></body></html>",
+  );
+  assert.equal(result.isArticle, true);
+  assert.ok(result.bodyText.includes("第1回の活動です。" + paragraph));
+  assert.ok(result.bodyText.includes("第6回の活動です。" + paragraph));
+});
+
+test("a brief article keeps its ending and omits the trailing navigation", async () => {
+  const lead = "Servers distribute jobs across a queue. Each worker runs one job and records the outcome.";
+  const end = "An independent monitor retries work if a machine stops responding before its deadline.";
+  const html = "<html><head><title>" + title + "</title></head><body>" +
+    "<article><h1>" + title + "</h1><p>" + lead + "</p><p>" + end +
+    "</p></article><nav><a href='/more'>Read more stories</a></nav></body></html>";
+  const result = await extract(html);
+  assert.ok(result.bodyText.includes(lead));
+  assert.ok(result.bodyText.endsWith(end));
+});

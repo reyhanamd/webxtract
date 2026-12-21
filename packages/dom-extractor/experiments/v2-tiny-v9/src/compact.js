@@ -78,14 +78,51 @@ const article = model(),
   author = model(),
   author2 = model(),
   presence = model(),
-  edge = model();
+  edge = model(),
+  table = ptr < bytes.length ? model() : null,
+  brief = ptr < bytes.length ? model() : null;
 if (ptr !== bytes.length) throw Error("Invalid tiny checkpoint");
 export function runBodyHybrid(b, x, _, p, n, blocks) {
   const g = geometry(blocks),
-    blockProbs = body(augment(win(x, n, 69, p, 24), g), n);
+    features = augment(win(x, n, 69, p, 24), g),
+    base = body(features, n),
+    span = edge(spanFeatures(base, g), n),
+    blockProbs = table ? base.slice() : base;
+  // Estimate length before correction. A word count alone understates
+  // length for languages that do not use spaces between words.
+  let words = 0, chars = 0;
+  if (brief) {
+    for (let i = 0; i < n; i++) {
+      if (base[i] < limits.body_block) continue;
+      words += blocks[i].wordCount;
+      chars += blocks[i].text.length;
+    }
+  }
+  const useBrief = brief && words <= 420 && chars <= 2400;
+  if (table) {
+    const row = new Float32Array(469);
+    for (let i = 0; i < n; i++) {
+      const v = blocks[i], isTable = v.tag === "table";
+      if (isTable ? v.isHidden || v.wordCount < 12 ||
+          v.linkWordCount > v.wordCount * 0.2 || span[i] < 0.65 : !useBrief) continue;
+      row[0] = base[i];
+      row[1] = span[i];
+      row.set(features.subarray(467 * i, 467 * (i + 1)), 2);
+      if (isTable) {
+        const score = table(row, 1)[0];
+        if (score >= 0.85) blockProbs[i] = Math.max(base[i], score);
+      } else {
+        blockProbs[i] = 0.65 * base[i] + 0.35 * brief(row, 1)[0];
+        // The specialist already consumed the span score. Disable its
+        // independent cutoffs when selecting these short-story blocks.
+        span[i] = 0.5;
+      }
+    }
+  }
   return {
+    base,
     blockProbs,
-    span: edge(spanFeatures(blockProbs, g), n),
+    span,
     isArticleProb: n ? article(p, 1)[0] : 0,
   };
 }

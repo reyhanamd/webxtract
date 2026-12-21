@@ -1,4 +1,4 @@
-# Tiny v9 body recovery experiment
+# Tiny v9 body refit experiment
 
 This branch tests a compact, learned article span model, revised author labels and a faster HTML preprocessing pass. The stable release stays on main. The code requires private local checkpoints. Neither the training material nor model parameters are distributed here.
 
@@ -16,9 +16,27 @@ const batch = await extractMany([{ html, url }], { workers: 4 })
 
 For one page use extract. For ETL, pass many pages in a single call to amortize worker startup. Batch rows preserve input order and contain either result or error. The benchmark times single requests separately from whole batches, including worker startup and shutdown. The time per document in a parallel batch measures throughput.
 
+## Body refit
+
+This experiment retains the original paragraph classifier. A second model considers tables that have strong surrounding article evidence. Another classifier scores blocks in short stories, using the original paragraph and span scores alongside DOM features. On short pages the final score combines 65% of the original estimate with 35% of the new prediction. The article gate and author model still consume the original scores.
+
+The table training labels compare contiguous word triples from rendered cells with the reference text. The short-story training examples remove the later article blocks from the candidate list while keeping other candidates. The underlying DOM remains available. Synthetic results measure robustness to shorter text, with no guarantee that they transfer to real news layouts.
+
+The extractor also uses Unicode word segmentation for long runs of Han or Japanese characters. The word count affects the page classifier before body selection. This can change metadata when the page would previously have been rejected. The original text stays intact.
+
+### Refit the optional classifiers
+
+Use the original v9 body recovery checkpoint in this directory as tiny.bin. The original is 30,382 bytes. Set PYTHONPATH to the repository root and PYTHON to the Python environment with NumPy and scikit-learn. Keep DATA and CACHE private. The input directory must contain train.json and valid.json, including original HTML paths and SHA-256 digests. Use a new cache directory for each run.
+
+```sh
+sh train/refit-body.sh "$DATA" "$CACHE"
+```
+
+The script writes the selected checkpoint to `$CACHE/short40.bin`. To test it, place a copy as tiny.bin in a separate experiment checkout and run the build and tests there. Keep the base checkpoint for future refits. The optional `train/refine.py` experiment also supports `prepare full deep corrections` after the data and cache arguments. It compares full paragraph replacements and residual trees. Those alternatives are excluded from the selected checkpoint.
+
 ## Body recovery
 
-This branch uses the existing checkpoint without retraining. It restores explicitly paired React stream segments before the page classifier runs. A second HTML parse locates the relevant offsets only on pages with recognized placement instructions. It does not execute scripts or emulate a browser. Other rendering protocols and loading placeholders can still cause errors.
+The earlier recovery pass uses the existing checkpoint without retraining. It restores explicitly paired React stream segments before the page classifier runs. A second HTML parse locates the relevant offsets only on pages with recognized placement instructions. It does not execute scripts or emulate a browser. Other rendering protocols and loading placeholders can still cause errors.
 
 The body selector filters comment and related-content blocks when enough independent prose remains. It collapses repeated runs and duplicate cards, retains supported sequences of tables under headings and renders simple tables without repeating column labels. These rules can remove intentional repetition or prose in mislabeled containers. The Node bundle stores the named HTML entity table in Brotli form and inflates it once on import.
 
@@ -38,11 +56,11 @@ The span classifier estimates whether each block falls between the first and las
 
 The author rankers and presence model use updated training references. Unknown credits can be marked uncertain and excluded from fitting. Article-level structured credits can disagree with visible credits. The review script applies explicit decisions by ID and HTML hash to a new file while preserving the original. Never train on reviewed evaluation pages.
 
-## Reproduction
+## Reproducing the original training run
 
 Set PYTHONPATH to the repository root and use the same Python and Node dependencies as Tiny v8. Supply its original tiny.bin and feature traces alongside this directory. Reuse the exact manifest order for train.json, augment.json and valid.json. From a clean output directory run `sh train/refit.sh "$DATA"`. All validation and benchmark files stay private.
 
-The new evaluation uses one archived article per previously unused registrable domain. Include prior.json with the domain exclusion list, reviewed.json with the previous evaluation records, challenge.json with the new records and challenge.sha with the original SHA-256 lock. Each new record needs id, site, url, path, sha256, title, body, author, date and src. The reserve group uses unused [WCXB](https://github.com/Murrough-Foley/web-content-extraction-benchmark) articles by Murrough Foley under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The separate mozilla group uses [Readability test fixtures](https://github.com/mozilla/readability/tree/main/test/test-pages). These fixtures reflect Readability's own expected behavior. Keep this diagnostic group separate when comparing extractors. Archived content retains its original rights.
+The original evaluation used one archived article per previously unused registrable domain. Include prior.json with the domain exclusion list, reviewed.json with the previous evaluation records, challenge.json with the new records and challenge.sha with the original SHA-256 lock. Each new record needs id, site, url, path, sha256, title, body, author, date and src. The reserve group uses unused [WCXB](https://github.com/Murrough-Foley/web-content-extraction-benchmark) articles by Murrough Foley under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The separate mozilla group uses [Readability test fixtures](https://github.com/mozilla/readability/tree/main/test/test-pages). These fixtures reflect Readability's own expected behavior. Keep this diagnostic group separate when comparing extractors. Archived content retains its original rights.
 
 ```sh
 python3 bench/check.py "$DATA" --freeze

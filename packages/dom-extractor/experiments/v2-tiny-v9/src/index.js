@@ -40,11 +40,21 @@ export function extractWithBundle(html, bundle, options = {}) {
   const url = options?.url ?? null;
   const root = parseHtml(html);
   const blocks = extractBlocks(root);
+  // Estimate prose length for scripts that typically omit word separators.
+  let segmenter;
+  for (const b of blocks) {
+    if (b.text.length < 10 || b.wordCount * 6 > b.text.length ||
+        !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{4}/u.test(b.text)) continue;
+    segmenter ??= new Intl.Segmenter("und", { granularity: "word" });
+    let count = 0;
+    for (const part of segmenter.segment(b.text.slice(0, 8192))) if (part.isWordLike) count++;
+    b.wordCount = Math.max(count, b.wordCount);
+  }
   const meta = extractMetadata(root);
   const pctx = buildPageContext(root, blocks, meta, url);
 
   const bi = extractBodyFeatures(root, blocks, meta, url, pctx);
-  const { blockProbs, isArticleProb, span } = runBodyHybrid(
+  const { base, blockProbs, isArticleProb, span } = runBodyHybrid(
     bundle,
     bi.blockFeatures,
     bi.blockTextTokens,
@@ -76,7 +86,7 @@ export function extractWithBundle(html, bundle, options = {}) {
     Boolean(rescue) ||
     (blocks.some((b) => b.tag === "h1") &&
       blocks.filter(
-        (v, i) => v.tag === "p" && v.wordCount >= 20 && blockProbs[i] > 0.8,
+        (v, i) => v.tag === "p" && v.wordCount >= 20 && base[i] > 0.8,
       ).length >= 10);
 
   if (!isArticle) {
@@ -270,7 +280,7 @@ export function extractWithBundle(html, bundle, options = {}) {
     ? attachStage1AuthorFeatures(
         ai.features,
         ai.candidates,
-        blockProbs,
+        base,
         title,
         predTitleBlockIdx,
         predDateBlockIndices,
