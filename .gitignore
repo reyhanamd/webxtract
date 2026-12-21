@@ -12,6 +12,7 @@ checkpoints/
 *.npz
 *.npy
 *.bin
+*.bin.br
 *.pt
 *.pth
 *.onnx

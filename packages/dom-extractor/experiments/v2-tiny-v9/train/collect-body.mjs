@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { gunzipSync } from "node:zlib";
+import { brotliCompressSync, gunzipSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
 
 const [root, dest] = process.argv.slice(2, 4).map(p => path.resolve(p));
@@ -17,6 +17,7 @@ fs.mkdirSync(dest, { recursive: true });
 const checkpoint = fs.readFileSync("tiny.bin");
 if (checkpoint.length !== 30382) throw Error("Expected the original v9 body checkpoint");
 fs.writeFileSync(path.join(dest, "tiny.bin"), checkpoint);
+fs.writeFileSync(path.join(dest, "tiny.bin.br"), brotliCompressSync(checkpoint));
 await build({
   stdin: {
     resolveDir: process.cwd(),

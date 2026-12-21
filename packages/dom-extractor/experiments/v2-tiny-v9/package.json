@@ -27,7 +27,7 @@
   "files": [
     "tiny.mjs",
     "tiny.batch.mjs",
-    "tiny.bin",
+    "tiny.bin.br",
     "THIRD_PARTY_LICENSES.txt"
   ]
 }

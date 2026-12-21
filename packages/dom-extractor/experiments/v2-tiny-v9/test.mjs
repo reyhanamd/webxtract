@@ -1,18 +1,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { gzipSync } from "node:zlib";
+import { brotliDecompressSync, gzipSync } from "node:zlib";
 import { extract } from "./tiny.mjs";
 import { chooseBlocks } from "./src/selection.js";
-test("combined gzip size is under 100 decimal kB", () => {
-  const bytes = ["tiny.mjs", "tiny.bin", "tiny.batch.mjs"].reduce(
+test("combined gzip size is under 99 decimal kB", () => {
+  const bytes = ["tiny.mjs", "tiny.bin.br", "tiny.batch.mjs"].reduce(
     (sum, file) =>
       sum +
       gzipSync(readFileSync(new URL(file, import.meta.url)), { level: 9 })
         .length,
     0,
   );
-  assert.ok(bytes < 100000, String(bytes));
+  assert.ok(bytes < 99000, String(bytes));
+});
+test("packaged checkpoint round-trips exactly and excludes training inputs", () => {
+  const read = (name) => readFileSync(new URL(name, import.meta.url));
+  assert.deepEqual(brotliDecompressSync(read("tiny.bin.br")), read("tiny.bin"));
+  const pkg = JSON.parse(read("package.json"));
+  assert.ok(pkg.files.includes("tiny.bin.br"));
+  assert.ok(!pkg.files.includes("tiny.bin"));
+  assert.doesNotMatch(read("tiny.mjs").toString(), /@mozilla\/readability|jsdom/);
 });
 test("only accept bounded HTML", async () => {
   for (const bad of [
@@ -182,4 +190,18 @@ test("a brief article keeps its ending and omits the trailing navigation", async
   const result = await extract(html);
   assert.ok(result.bodyText.includes(lead));
   assert.ok(result.bodyText.endsWith(end));
+});
+
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+test("the complete npm tarball fits below 99,000 bytes", () => {
+  const [pkg] = JSON.parse(execFileSync(
+    "npm", ["pack", "--dry-run", "--json", "--ignore-scripts", "--offline", "--cache=fit/npm-cache"],
+    { cwd: fileURLToPath(new URL(".", import.meta.url)), encoding: "utf8" },
+  ));
+  assert.deepEqual(pkg.files.map(f => f.path).sort(), [
+    "README.md", "THIRD_PARTY_LICENSES.txt", "package.json",
+    "tiny.batch.mjs", "tiny.bin.br", "tiny.mjs",
+  ]);
+  assert.ok(pkg.size < 99000, String(pkg.size));
 });

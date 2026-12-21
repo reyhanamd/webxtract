@@ -6,7 +6,8 @@ import {
   buildBodyWindowFeatures as win,
 } from "../../v2-tiny-v8/src/inference.js";
 import { readFileSync } from "node:fs";
-const bytes = readFileSync(new URL("./tiny.bin", import.meta.url));
+import { brotliDecompressSync } from "node:zlib";
+const bytes = brotliDecompressSync(readFileSync(new URL("./tiny.bin.br", import.meta.url)));
 const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 const scratch = new DataView(new ArrayBuffer(4));
 let ptr = 0;

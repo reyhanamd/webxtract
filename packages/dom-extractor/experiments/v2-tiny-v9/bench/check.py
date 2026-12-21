@@ -62,6 +62,8 @@ def check():
             for p in [
                 Path("tiny.mjs"),
                 Path("tiny.bin"),
+                Path("tiny.bin.br"),
+                Path("tiny.batch.mjs"),
                 Path("batch.mjs"),
                 Path("../v2-tiny-v8/tiny.mjs"),
                 Path("../v2-tiny-v8/tiny.bin"),

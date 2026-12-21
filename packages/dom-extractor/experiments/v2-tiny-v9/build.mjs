@@ -1,3 +1,4 @@
+import { generate } from "./entities.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -23,12 +24,7 @@ const built = await build({
     setup(b) {
       b.onLoad({ filter: /[/\\]generated[/\\]decode-data-html\.js$/ }, async ({path: file}) => {
         const { htmlDecodeTree } = await import(pathToFileURL(file));
-        const data = brotliCompressSync(htmlDecodeTree).toString("base64");
-        return { contents: `
-          import { brotliDecompressSync } from "node:zlib";
-          const bytes = brotliDecompressSync(Buffer.from("${data}", "base64"));
-          export const htmlDecodeTree = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2);
-        ` };
+        return generate(htmlDecodeTree);
       });
     },
   }],
@@ -50,8 +46,9 @@ function size(f) {
     brotliCompressSync(b).length,
   ];
 }
+fs.writeFileSync("tiny.bin.br", brotliCompressSync(fs.readFileSync("tiny.bin")));
 const a = size("tiny.mjs"),
-  b = size("tiny.bin");
+  b = size("tiny.bin.br");
 console.log(
   "raw, gzip, brotli",
   a.map((x, i) => x + b[i]),
