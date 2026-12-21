@@ -105,3 +105,54 @@ test("worker results match single-page inference in order and errors are isolate
   assert.deepEqual(batch[2], batch[0]);
   assert.deepEqual(await extractMany([]), []);
 });
+
+test("place nested streamed sections in document order without executing JS", () => {
+  const html =
+    '<main><template id="B:1"></template></main>' +
+    '<div hidden id="S:1"><h1>Title</h1><template id="P:4"></template></div>' +
+    '<script>throw Error();$RC("B:1","S:1")</script>' +
+    '<div hidden="" id="S:2"><div><p>Body</p></div></div>' +
+    '<script>$RS("S:2","P:4")</script><div hidden>Unrelated</div>';
+  assert.equal(trimPage(html),
+    "<main><h1>Title</h1><div><p>Body</p></div></main><div hidden>Unrelated</div>");
+});
+
+test("ignore unmatched, unclosed and unconfirmed streamed segments", () => {
+  const source = '<template id="P:1"></template><div hidden id="S:1">Text';
+  assert.equal(trimPage(source + '</div>'), source + '</div>');
+  assert.equal(trimPage(source + '<script>$RS("S:1","P:1")</script>'), source);
+  assert.equal(trimPage(source + '</div><script>$RS("S:1","P:3")</script>'), source + '</div>');
+});
+
+test("packaged extractor recovers streamed prose and decodes named entities", async () => {
+  const text = body.replace("experiment 2", "experiment 2 &copy; &euro;");
+  const html = '<article><h1>' + title + '</h1><template id="P:1"></template></article>' +
+    '<div hidden id="S:1">' + text + '</div><script>$RS("S:1","P:1")</script>';
+  const result = await extract(html);
+  assert.equal(result.isArticle, true);
+  assert.match(result.bodyText, /experiment 2 © €/);
+  assert.match(result.bodyText, /experiment 9/);
+});
+
+function block(text, flag, tag = "p") {
+  return {
+    tag, text, wordCount: 40, linkWordCount: 0,
+    context: { inArticle: true, chromeClassFlags: new Set(flag ? [flag] : []) },
+  };
+}
+
+test("remove repeated runs while preserving short repeats and standalone stories", () => {
+  const rows = ["a", "b", "c", "a", "b", "c", "d", "a"].map(x => block(x));
+  rows.push(block("comment", "comment"), block("recommendation", "related"));
+  const select = b => chooseBlocks(b, b.map(() => 0.99), 0.5);
+  assert.deepEqual(select(rows), [0, 1, 2, 6, 7]);
+  assert.deepEqual(select(rows.slice(-2)), [0, 1]);
+});
+
+test("restore a series of tables under headings, leave isolated panels alone", () => {
+  const h = block("Plan", null, "h3"), table = block("Data", null, "table");
+  const select = b => chooseBlocks(b, [0.94, 0.3, 0.87, 0.3], 0.5, [1, 0.8, 1, 0.8]);
+  assert.deepEqual(select([h, table]), [0]);
+  assert.deepEqual(select([h, table, h, table]), [0, 1, 2, 3]);
+  assert.deepEqual(select([h, table, h, { ...table, isHidden: true }]), [0, 1, 2]);
+});

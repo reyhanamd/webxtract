@@ -17,7 +17,7 @@ export async function extract(html, { url = null } = {}) {
   )
     throw Error("Expected HTML up to 10 MB");
   return {
-    modelVersion: "tiny-9",
+    modelVersion: "tiny-9-body",
     ...extractWithBundle(trimPage(html), model, { url }),
   };
 }

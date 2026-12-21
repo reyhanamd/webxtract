@@ -20,7 +20,7 @@ import {
   runDateHybrid,
   runRanker,
 } from "./compact.js";
-import { chooseBlocks } from "./selection.js";
+import { chooseBlocks, bodyTextOf } from "./selection.js";
 import { extractMetadata } from "../../v2-tiny-v8/src/metadata.js";
 
 function round4(v) {
@@ -113,7 +113,7 @@ export function extractWithBundle(html, bundle, options = {}) {
   const bodyParts = [];
   let bodyProbSum = 0;
   for (const i of keptIndices) {
-    if (blocks[i].text) bodyParts.push(blocks[i].text);
+    if (blocks[i].text) bodyParts.push(bodyTextOf(blocks[i]));
     bodyProbSum += blockProbs[i];
   }
   let bodyText = bodyParts.join("\n\n").trim() || null;

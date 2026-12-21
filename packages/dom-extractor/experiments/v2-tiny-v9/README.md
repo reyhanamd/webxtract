@@ -1,4 +1,4 @@
-# Tiny v9 experiment
+# Tiny v9 body recovery experiment
 
 This branch tests a compact, learned article span model, revised author labels and a faster HTML preprocessing pass. The stable release stays on main. The code requires private local checkpoints. Neither the training material nor model parameters are distributed here.
 
@@ -15,6 +15,20 @@ const batch = await extractMany([{ html, url }], { workers: 4 })
 ```
 
 For one page use extract. For ETL, pass many pages in a single call to amortize worker startup. Batch rows preserve input order and contain either result or error. The benchmark times single requests separately from whole batches, including worker startup and shutdown. The time per document in a parallel batch measures throughput.
+
+## Body recovery
+
+This branch uses the existing checkpoint without retraining. It restores explicitly paired React stream segments before the page classifier runs. A second HTML parse locates the relevant offsets only on pages with recognized placement instructions. It does not execute scripts or emulate a browser. Other rendering protocols and loading placeholders can still cause errors.
+
+The body selector filters comment and related-content blocks when enough independent prose remains. It collapses repeated runs and duplicate cards, retains supported sequences of tables under headings and renders simple tables without repeating column labels. These rules can remove intentional repetition or prose in mislabeled containers. The Node bundle stores the named HTML entity table in Brotli form and inflates it once on import.
+
+Run the following comparison on predictions produced by the benchmark below. Keep the same references and row order across extractors. Use separate output directories for each run.
+
+```sh
+python3 bench/body.py "$DATA/challenge.json" results/readability.json results/v9.json
+```
+
+The main pass threshold is word F1 of at least 0.90. The additional metric compares contiguous sequences of five words to detect local ordering mistakes. Neither score guarantees entire paragraphs are in order. The original challenge and replay sets have now informed development and should no longer be described as blind tests for this branch.
 
 ## Implementation
 
