@@ -4,15 +4,15 @@ import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { extract, extractMany, ExtractError } from "../dist/index.js";
 import { chooseBlocks } from "../src/selection.js";
+import { readFile } from "node:fs/promises";
 
-test("combined gzip size is under 99 decimal kB", () => {
-  const bytes = ["../dist/index.js", "../dist/tiny.bin"].reduce(
-    (sum, file) =>
-      sum +
-      gzipSync(readFileSync(new URL(file, import.meta.url)), { level: 9 })
-        .length,
-    0,
-  );
+test("combined gzip size is under 99 decimal kB", async () => {
+  const files = ["../dist/index.js", "../dist/tiny.bin"];
+  let bytes = 0;
+  for (const file of files) {
+    const content = await readFile(new URL(file, import.meta.url));
+    bytes += gzipSync(content, { level: 9 }).length;
+  }
   assert.ok(bytes < 99000, `Expected <99000 B gzipped, got ${bytes}`);
 });
 
